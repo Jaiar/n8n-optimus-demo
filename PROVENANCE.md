@@ -1,0 +1,1 @@
+This non-commercial review demo contains a modified, partial copy of the n8n executions controller. The base is the community file from n8n commit 62f9362faa80d5e1bc160641f6c78eebc75050ef. See LICENSE-n8n.md for its terms.

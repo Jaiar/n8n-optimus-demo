@@ -16,6 +16,7 @@ import { WorkflowSharingService } from '@n8n/backend-services';
 import { EngineV2ExecutionReader } from './engine-v2-execution-reader.service';
 import { isExecutionIdV2 } from './execution-id';
 import { ExecutionListService } from './execution-list.service';
+import { summarizeExecutionPage } from './execution-page-summary';
 import { ExecutionService } from './execution.service';
 import { EnterpriseExecutionsService } from './execution.service.ee';
 import { ExecutionRequest } from './execution.types';
@@ -60,6 +61,7 @@ export class ExecutionsController {
 		);
 		return {
 			...executions,
+			pageSummary: summarizeExecutionPage(executions.results),
 			concurrentExecutionsCount,
 		};
 	}

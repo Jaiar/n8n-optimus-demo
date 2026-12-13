@@ -1,0 +1,32 @@
+diff --git a/packages/cli/test/integration/executions.controller.test.ts b/packages/cli/test/integration/executions.controller.test.ts
+index a88de90..1544aff 100644
+--- a/packages/cli/test/integration/executions.controller.test.ts
++++ b/packages/cli/test/integration/executions.controller.test.ts
+@@ -60,6 +60,27 @@ beforeEach(async () => {
+ });
+ 
+ describe('GET /executions', () => {
++	test('summarizes the visible execution page by status', async () => {
++		const sharedWorkflow = await createWorkflow({}, owner);
++		await shareWorkflowWithUsers(sharedWorkflow, [member]);
++		await createSuccessfulExecution(sharedWorkflow);
++		await createSuccessfulExecution(sharedWorkflow);
++		await createSuccessfulExecution(sharedWorkflow);
++
++		const privateWorkflow = await createWorkflow({}, owner);
++		await createExecution({ status: 'error' }, privateWorkflow);
++
++		const response = await testServer
++			.authAgentFor(member)
++			.get('/executions')
++			.query({ limit: 2 })
++			.expect(200);
++
++		expect(response.body.data.count).toBe(3);
++		expect(response.body.data.results).toHaveLength(2);
++		expect(response.body.data.pageSummary).toEqual({ total: 2, byStatus: { success: 2 } });
++	});
++
+ 	test('returns executions of workflows shared with the user regardless of sharing license', async () => {
+ 		const workflow = await createWorkflow({}, owner);
+ 		await shareWorkflowWithUsers(workflow, [member]);

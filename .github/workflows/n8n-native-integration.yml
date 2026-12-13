@@ -1,0 +1,78 @@
+name: n8n native integration pilot
+
+on:
+  push:
+    branches: [experiment/native-integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n8n-native-integration
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TURBO_TELEMETRY_DISABLED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: pilot
+      - uses: actions/checkout@v4
+        with:
+          repository: n8n-io/n8n
+          ref: 62f9362faa80d5e1bc160641f6c78eebc75050ef
+          persist-credentials: false
+          path: upstream
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.2
+          run_install: false
+      - name: Apply feature and integration test
+        working-directory: upstream
+        run: |
+          git apply --check ../pilot/execution-page-summary.diff ../pilot/execution-page-summary.integration.diff
+          git apply ../pilot/execution-page-summary.diff ../pilot/execution-page-summary.integration.diff
+          node --version
+          pnpm --version
+      - name: Install pinned dependencies
+        working-directory: upstream
+        run: pnpm install --frozen-lockfile
+      - name: Build CLI and workspace dependencies
+        working-directory: upstream
+        run: pnpm turbo run build build:test-tooling --filter=n8n... --concurrency=2
+      - name: Run executions HTTP and SQLite integration tests
+        working-directory: upstream
+        run: pnpm --filter=n8n test:integration test/integration/executions.controller.test.ts --maxWorkers=1
+      - name: Verify the HTTP test rejects incorrect counts
+        working-directory: upstream
+        run: |
+          file=packages/cli/src/executions/execution-page-summary.ts
+          python3 - "$file" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          text = path.read_text()
+          original = "(counts.get(status) ?? 0) + 1"
+          assert text.count(original) == 1
+          path.write_text(text.replace(original, "1"))
+          PY
+          output="$RUNNER_TEMP/n8n-negative-integration.log"
+          if pnpm --filter=n8n test:integration test/integration/executions.controller.test.ts --maxWorkers=1 -t 'summarizes the visible execution page by status' > "$output" 2>&1; then
+            cat "$output"
+            echo 'The seeded defect unexpectedly passed.'
+            exit 1
+          fi
+          cat "$output"
+          grep -F 'AssertionError' "$output"
+          grep -F 'summarizes the visible execution page by status' "$output"

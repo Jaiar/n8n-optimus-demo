@@ -1,0 +1,60 @@
+diff --git a/packages/cli/src/executions/execution-page-summary.test.mjs b/packages/cli/src/executions/execution-page-summary.test.mjs
+new file mode 100644
+index 0000000..7c5b4a0
+--- /dev/null
++++ b/packages/cli/src/executions/execution-page-summary.test.mjs
+@@ -0,0 +1,18 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { summarizeExecutionPage } from './execution-page-summary.ts';
++
++test('summarizes only the executions present in the returned page', () => {
++  const page = [{ status: 'success' }, { status: 'error' }, { status: 'success' }];
++  assert.deepEqual(summarizeExecutionPage(page), { total: 3, byStatus: { success: 2, error: 1 } });
++});
++
++test('returns an empty summary for a page with no accessible results', () => {
++  assert.deepEqual(summarizeExecutionPage([]), { total: 0, byStatus: {} });
++});
++
++test('handles status names colliding with object prototype keys', () => {
++  assert.deepEqual(summarizeExecutionPage([{ status: 'constructor' }]), {
++    total: 1, byStatus: { constructor: 1 },
++  });
++});
+diff --git a/packages/cli/src/executions/execution-page-summary.ts b/packages/cli/src/executions/execution-page-summary.ts
+new file mode 100644
+index 0000000..1822b81
+--- /dev/null
++++ b/packages/cli/src/executions/execution-page-summary.ts
+@@ -0,0 +1,10 @@
++type ExecutionPageRow = { status: string };
++
++export function summarizeExecutionPage(rows: readonly ExecutionPageRow[]) {
++	const counts = new Map<string, number>();
++	for (const { status } of rows) {
++		counts.set(status, (counts.get(status) ?? 0) + 1);
++	}
++
++	return { total: rows.length, byStatus: Object.fromEntries(counts) };
++}
+diff --git a/packages/cli/src/executions/executions.controller.ts b/packages/cli/src/executions/executions.controller.ts
+index ca96a33..8190199 100644
+--- a/packages/cli/src/executions/executions.controller.ts
++++ b/packages/cli/src/executions/executions.controller.ts
+@@ -16,6 +16,7 @@ import { WorkflowSharingService } from '@n8n/backend-services';
+ import { EngineV2ExecutionReader } from './engine-v2-execution-reader.service';
+ import { isExecutionIdV2 } from './execution-id';
+ import { ExecutionListService } from './execution-list.service';
++import { summarizeExecutionPage } from './execution-page-summary';
+ import { ExecutionService } from './execution.service';
+ import { EnterpriseExecutionsService } from './execution.service.ee';
+ import { ExecutionRequest } from './execution.types';
+@@ -60,6 +61,7 @@ export class ExecutionsController {
+ 		);
+ 		return {
+ 			...executions,
++			pageSummary: summarizeExecutionPage(executions.results),
+ 			concurrentExecutionsCount,
+ 		};
+ 	}

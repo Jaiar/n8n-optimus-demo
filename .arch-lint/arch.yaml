@@ -1,0 +1,278 @@
+# n8n architecture model for Optimus arch-lint.
+# Paths below are relative to the n8n/ source root, not this demo folder.
+# Use ARCH_LINT_CONFIG=/path/to/this/file with --repo-root /path/to/n8n.
+# `detect` selects units; the role's constraints validate selected units.
+# The DSL has no hard exported-symbol or declarations-per-file predicate.
+
+fragments:
+  NoExecuteMethod:
+    methods_forbidden: [execute]
+  CtorNoDirectRepo:
+    constructor_origin_forbidden: "@n8n/db"
+  NodeInfrastructureBoundary:
+    imports_pattern_forbidden:
+      - "^@n8n/(?:di|config)(?:/|$)"
+      - "^n8n-core(?:/|$)"
+  NoTypeOrmInBusinessLogic:
+    imports_pattern_forbidden:
+      - "^@n8n/typeorm(?:/|$)"
+  DomainDependencyBoundary:
+    imports_pattern_forbidden:
+      - "^@n8n/(?:db|typeorm|backend-[^/]+)(?:/|$)"
+      - "^(?:n8n-core|express)(?:/|$)"
+  FrontendModuleBoundary:
+    imports_pattern_forbidden:
+      - "^@/"
+      - "^@n8n/frontend-module-(?!sdk(?:/|$))"
+  FrontendBackendBoundary:
+    imports_pattern_forbidden:
+      - "^(?:@n8n/db|@n8n/typeorm|n8n-core|@n8n/backend-[^/]+)(?:/|$)"
+
+roles:
+  CredentialType:
+    description: Built-in credential definition implementing ICredentialType.
+    role_const: CredentialType
+    file_pattern: "^packages/nodes-base/credentials/.*\\.credentials\\.ts$"
+    implements_all: [ICredentialType]
+    fragments: [NoExecuteMethod]
+    detect:
+      kind: class
+      implements: ICredentialType
+      within: ["packages/nodes-base/credentials/"]
+    rule: CredentialTypeRule
+    glob: "*.credentials.ts"
+
+  NodeType:
+    description: Executable node in nodes-base or nodes-langchain.
+    role_const: NodeType
+    file_pattern: "^packages/(?:nodes-base|@n8n/nodes-langchain)/.*\\.node\\.ts$"
+    implements_all: [INodeType]
+    fragments: [NodeInfrastructureBoundary]
+    detect:
+      kind: class
+      implements: INodeType
+      within: ["packages/nodes-base/", "packages/@n8n/nodes-langchain/"]
+    rule: NodeTypeRule
+    glob: "*.node.ts"
+
+  Controller:
+    description: REST controller. Its constructor should receive services, not database repositories.
+    role_const: Controller
+    name_suffix: Controller
+    file_pattern: "^packages/(?:cli/src|modules/[^/]+/backend/src)/.*\\.controller\\.ts$"
+    fragments: [CtorNoDirectRepo, NoTypeOrmInBusinessLogic]
+    detect:
+      kind: class
+      name_suffix: Controller
+      within: ["packages/cli/src/", "packages/modules/"]
+    rule: ControllerRule
+    glob: "*.controller.ts"
+
+  Repository:
+    description: Persistence adapter in the shared DB package or a backend module.
+    role_const: Repository
+    name_suffix: Repository
+    file_pattern: "^packages/(?:@n8n/db/src/repositories|cli/src|modules/[^/]+/backend/src)/.*\\.repository\\.ts$"
+    detect:
+      kind: class
+      name_suffix: Repository
+      within: ["packages/@n8n/db/src/", "packages/cli/src/", "packages/modules/"]
+    rule: RepositoryRule
+    glob: "*.repository.ts"
+
+  Entity:
+    description: TypeORM entity in a persistence package or backend module.
+    role_const: Entity
+    file_pattern: "^packages/@n8n/db/src/entities/.*\\.ts$"
+    detect:
+      kind: class
+      file_prefix: "packages/@n8n/db/src/entities/"
+    rule: EntityRule
+    glob: "*.ts"
+
+  Service:
+    description: Backend service with a Service suffix.
+    role_const: Service
+    name_suffix: Service
+    file_pattern: "^packages/(?:cli/src|modules/[^/]+/backend/src)/.*\\.service\\.ts$"
+    fragments: [NoTypeOrmInBusinessLogic]
+    detect:
+      kind: class
+      name_suffix: Service
+      within: ["packages/cli/src/", "packages/modules/"]
+    rule: ServiceRule
+    glob: "*.service.ts"
+
+  WebServer:
+    description: Express server and HTTP endpoint host in the CLI package.
+    role_const: WebServer
+    name_suffix: Server
+    file_pattern: "^packages/cli/src/.*server\\.ts$"
+    detect:
+      kind: class
+      name_suffix: Server
+      within: ["packages/cli/src/"]
+    rule: WebServerRule
+    glob: "*server.ts"
+
+  DomainWorkflow:
+    description: Workflow graph model in the n8n-workflow package.
+    role_const: DomainWorkflow
+    file_pattern: "^packages/workflow/src/workflow\\.ts$"
+    fragments: [DomainDependencyBoundary]
+    detect:
+      kind: class
+      name_pattern: Workflow
+      within: ["packages/workflow/src/"]
+    rule: DomainWorkflowRule
+    glob: "workflow.ts"
+
+  WorkflowEngine:
+    description: Workflow execution engine in n8n-core.
+    role_const: WorkflowEngine
+    file_pattern: "^packages/core/src/execution-engine/workflow-execute\\.ts$"
+    detect:
+      kind: class
+      name_pattern: WorkflowExecute
+      within: ["packages/core/src/"]
+    rule: WorkflowEngineRule
+    glob: "workflow-execute.ts"
+
+  BackendModule:
+    description: Backend module registration and lifecycle class.
+    role_const: BackendModule
+    name_suffix: Module
+    file_pattern: "^packages/modules/[^/]+/backend/src/.*\\.module\\.ts$"
+    detect:
+      kind: class
+      name_suffix: Module
+      within: ["packages/modules/"]
+    rule: BackendModuleRule
+    glob: "*.module.ts"
+
+  FrontendModuleFile:
+    description: Frontend feature module; cannot reach editor-ui internals or another frontend module.
+    role_const: FrontendModuleFile
+    file_pattern: "^packages/modules/[^/]+/frontend/src/.*\\.ts$"
+    fragments: [FrontendModuleBoundary, FrontendBackendBoundary]
+    detect:
+      kind: file
+      or_file_contains: "/frontend/src/"
+      within: ["packages/modules/"]
+    rule: FrontendModuleFileRule
+    glob: "*.ts"
+
+  EditorStoreFile:
+    description: Editor UI Pinia store file.
+    role_const: EditorStoreFile
+    file_pattern: "^packages/frontend/editor-ui/src/.*\\.store\\.ts$"
+    fragments: [FrontendBackendBoundary]
+    detect:
+      kind: file
+      or_file_contains: ".store.ts"
+      within: ["packages/frontend/editor-ui/src/"]
+    rule: EditorStoreFileRule
+    glob: "*.store.ts"
+
+  EditorFile:
+    description: Editor UI TypeScript file, isolated from backend persistence and execution packages.
+    role_const: EditorFile
+    file_pattern: "^packages/frontend/editor-ui/src/.*\\.tsx?$"
+    fragments: [FrontendBackendBoundary]
+    detect:
+      kind: file
+      file_prefix: "packages/frontend/editor-ui/src/"
+    rule: EditorFileRule
+    glob: "*.ts"
+
+  WorkflowPackageFile:
+    description: Core workflow domain package without backend persistence dependencies.
+    role_const: WorkflowPackageFile
+    file_pattern: "^packages/workflow/src/.*\\.tsx?$"
+    imports_pattern_forbidden:
+      - "^@n8n/(?:db|typeorm|backend-[^/]+)(?:/|$)"
+      - "^n8n-core(?:/|$)"
+    detect:
+      kind: file
+      file_prefix: "packages/workflow/src/"
+    rule: WorkflowPackageFileRule
+    glob: "*.ts"
+
+  ApiTypesFile:
+    description: Shared API contracts consumed by frontend and backend.
+    role_const: ApiTypesFile
+    file_pattern: "^packages/@n8n/api-types/src/.*\\.tsx?$"
+    fragments: [FrontendBackendBoundary]
+    detect:
+      kind: file
+      file_prefix: "packages/@n8n/api-types/src/"
+    rule: ApiTypesFileRule
+    glob: "*.ts"
+
+  Migration:
+    description: Database migration implementation in the DB package.
+    role_const: Migration
+    file_pattern: "^packages/@n8n/db/src/migrations/.*\\.ts$"
+    detect:
+      kind: class
+      or_file_contains: "/migrations/"
+      within: ["packages/@n8n/db/src/"]
+    rule: MigrationRule
+    glob: "*.ts"
+
+  ErrorClass:
+    description: Named error class; n8n also colocates some errors with other declarations.
+    role_const: ErrorClass
+    name_suffix: Error
+    detect:
+      kind: class
+      name_suffix: Error
+      within: ["packages/"]
+    rule: ErrorClassRule
+    glob: "*.error.ts"
+
+schema:
+  placement:
+    CredentialType: "^packages/nodes-base/credentials/"
+    NodeType: "^packages/(?:nodes-base|@n8n/nodes-langchain)/"
+    Controller: "^packages/(?:cli/src|modules/[^/]+/backend/src)/"
+    Repository: "^packages/(?:@n8n/db/src/repositories|cli/src|modules/[^/]+/backend/src)/"
+    Entity: "^packages/(?:@n8n/db/src/entities/|cli/src|modules/[^/]+/backend/src)/"
+    Service: "^packages/(?:cli/src|modules/[^/]+/backend/src)/"
+    WebServer: "^packages/cli/src/"
+    DomainWorkflow: "^packages/workflow/src/"
+    WorkflowEngine: "^packages/core/src/execution-engine/"
+    BackendModule: "^packages/modules/[^/]+/backend/src/"
+    FrontendModuleFile: "^packages/modules/[^/]+/frontend/src/"
+    EditorStoreFile: "^packages/frontend/editor-ui/src/"
+    EditorFile: "^packages/frontend/editor-ui/src/"
+    WorkflowPackageFile: "^packages/workflow/src/"
+    ApiTypesFile: "^packages/@n8n/api-types/src/"
+    Migration: "^packages/@n8n/db/src/migrations/"
+    ErrorClass: "^packages/"
+
+intent_keywords:
+  credential: [CredentialType]
+  node: [NodeType]
+  controller: [Controller]
+  endpoint: [Controller]
+  repository: [Repository]
+  database: [Repository, Entity]
+  entity: [Entity]
+  service: [Service]
+  server: [WebServer]
+  http: [WebServer, Controller]
+  workflow: [DomainWorkflow, WorkflowEngine]
+  domain: [DomainWorkflow]
+  module: [BackendModule, FrontendModuleFile]
+  frontend: [FrontendModuleFile, EditorStoreFile]
+  contract: [ApiTypesFile]
+  migration: [Migration]
+  error: [ErrorClass]
+
+advisories:
+  - id: controller-db-types
+    applies_when:
+      role: Controller
+    message: Check database imports. Entity types may be necessary, but inject repositories through a service.
+    severity: advisory

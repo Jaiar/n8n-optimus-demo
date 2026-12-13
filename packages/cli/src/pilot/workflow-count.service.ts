@@ -1,9 +1,9 @@
 import type { WorkflowCounter } from './workflow-counter.port';
 
 export class WorkflowCountService {
-  constructor(private readonly counter: WorkflowCounter) {}
+  constructor(private readonly workflows: WorkflowCounter) {}
 
   async count(): Promise<number> {
-    return await this.counter.count();
+    return await this.workflows.count();
   }
 }

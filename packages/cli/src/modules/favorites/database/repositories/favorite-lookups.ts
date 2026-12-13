@@ -4,8 +4,8 @@ import type { DataTableRepository } from '@/modules/data-table/data-table.reposi
 
 export function findFavoriteWorkflowShares(repository: SharedWorkflowRepository, workflowIds: string[], projectIds: string[]) {
   return repository.find({
-  	select: { workflowId: true },
-  	where: { workflowId: In(workflowIds), projectId: In(projectIds) },
+    select: { workflowId: true },
+    where: { workflowId: In(workflowIds), projectId: In(projectIds) },
   });
 }
 
@@ -15,7 +15,7 @@ export function findFavoriteDataTables(repository: DataTableRepository, dataTabl
 
 export function findFavoriteFolders(repository: FolderRepository, folderIds: string[]) {
   return repository.find({
-  	where: { id: In(folderIds) },
-  	relations: { homeProject: true },
+    where: { id: In(folderIds) },
+    relations: { homeProject: true },
   });
 }

@@ -1,3 +1,3 @@
-export function report38(value: number) {
-  return Math.max(0, value);
+export function report38(amount: number) {
+  return Math.max(0, amount);
 }

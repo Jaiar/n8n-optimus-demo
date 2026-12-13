@@ -5,7 +5,7 @@ import {
 	SharedWorkflowRepository,
 	WorkflowRepository,
 } from '@n8n/db';
-import { In } from '@n8n/typeorm';
+import { findFavoriteDataTables, findFavoriteFolders, findFavoriteWorkflowShares } from './database/repositories/favorite-lookups';
 
 import { UserFavoriteRepository } from './database/repositories/user-favorite.repository';
 
@@ -50,19 +50,13 @@ export class FavoritesService {
 				? this.workflowRepository.findByIds(workflowIds, { fields: ['id', 'name'] })
 				: [],
 			workflowIds.length > 0 && accessibleProjectIds.size > 0
-				? this.sharedWorkflowRepository.find({
-						select: { workflowId: true },
-						where: { workflowId: In(workflowIds), projectId: In([...accessibleProjectIds]) },
-					})
+				? findFavoriteWorkflowShares(this.sharedWorkflowRepository, workflowIds, [...accessibleProjectIds])
 				: [],
 			dataTableIds.length > 0
-				? this.dataTableRepository.find({ where: { id: In(dataTableIds) } })
+				? findFavoriteDataTables(this.dataTableRepository, dataTableIds)
 				: [],
 			folderIds.length > 0
-				? this.folderRepository.find({
-						where: { id: In(folderIds) },
-						relations: { homeProject: true },
-					})
+				? findFavoriteFolders(this.folderRepository, folderIds)
 				: [],
 		]);
 
